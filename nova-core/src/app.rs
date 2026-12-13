@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{ActiveEventLoop, EventLoop}};
 
-use crate::{events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, Task, TaskSchedule}, time::Time, window::WindowApi};
+use crate::{error::AppError, events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, Task, TaskSchedule}, time::Time, window::WindowApi};
 
 pub struct App {
     resources: Resources,
@@ -10,6 +10,7 @@ pub struct App {
     on_exit_handler: Option<Box<dyn AppExitHandler>>,
     tasks: HashMap<TaskSchedule, Vec<Box<dyn Task>>>,
     running: bool,
+    execution_error: Option<AppError>,
 }
 
 impl App {
@@ -20,6 +21,7 @@ impl App {
             on_exit_handler: None,
             tasks: HashMap::new(),
             running: false,
+            execution_error: None,
         }
     }
 
@@ -36,9 +38,28 @@ impl App {
         self
     }
 
-    pub fn run(mut self) {
-        let event_loop = EventLoop::new().unwrap();
-        event_loop.run_app(&mut self).unwrap();
+    pub fn run(mut self) -> Result<(), AppError> {
+        let event_loop = EventLoop::new()?;
+        event_loop.run_app(&mut self)?;
+        
+        self.execution_error
+        .map(|app_error| Err(app_error))
+        .unwrap_or(Ok(()))
+    }
+
+    fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), AppError> {
+        self.running = true;
+        let window_api = WindowApi::new(event_loop)?;
+        self.resources.insert(window_api);
+
+        self.resources.insert(Mouse::new());
+        self.resources.insert(Keyboard::new());
+
+        self.resources.insert(Time::new());
+
+        self.run_scheduled_tasks(TaskSchedule::Startup);
+
+        Ok(())
     }
 
     fn exit(&mut self, event_loop: &ActiveEventLoop) {
@@ -72,16 +93,11 @@ impl ApplicationHandler for App {
         if self.running {
             return;
         }
-        self.running = true;
-        let window_api = WindowApi::new(event_loop);
-        self.resources.insert(window_api);
 
-        self.resources.insert(Mouse::new());
-        self.resources.insert(Keyboard::new());
-
-        self.resources.insert(Time::new());
-
-        self.run_scheduled_tasks(TaskSchedule::Startup);
+        if let Err(e) = self.init(event_loop) {
+            self.execution_error = Some(e);
+            event_loop.exit();
+        }
     }
 
     fn exiting(&mut self, _: &ActiveEventLoop) {

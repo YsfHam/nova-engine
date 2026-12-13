@@ -2,19 +2,21 @@ use std::sync::Arc;
 
 use winit::{event_loop::ActiveEventLoop, window::Window};
 
+use crate::error::AppError;
+
 pub struct WindowApi {
     window: Arc<Window>,
 
 }
 
 impl WindowApi {
-    pub(crate) fn new(event_loop: &ActiveEventLoop) -> Self {
-        let window = event_loop.create_window(Window::default_attributes()).unwrap();
+    pub(crate) fn new(event_loop: &ActiveEventLoop) -> Result<Self, AppError> {
+        let window = event_loop.create_window(Window::default_attributes())?;
         let window = Arc::new(window);
 
-        Self {
+        Ok(Self {
             window,
-        }
+        })
     }
 
     pub fn size(&self) -> (u32, u32) {

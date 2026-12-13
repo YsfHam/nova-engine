@@ -5,3 +5,4 @@ pub mod window;
 pub mod input;
 pub mod events;
 pub mod time;
+pub mod error;
