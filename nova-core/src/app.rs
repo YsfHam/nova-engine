@@ -1,8 +1,32 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, error::Error};
 
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{ActiveEventLoop, EventLoop}};
 
 use crate::{error::AppError, events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, Task, TaskSchedule}, time::Time, window::WindowApi};
+
+pub struct AppApi {
+    quit: bool,
+    error: Option<AppError>
+}
+
+impl AppApi {
+
+    fn new() -> Self {
+        Self {
+            quit: false,
+            error: None
+        }
+    }
+
+    pub fn quit(&mut self) {
+        self.quit = true;
+    }
+
+    pub fn raise_error(&mut self, error: impl Error + 'static) {
+        self.error = Some(AppError::UserError(Box::new(error)));
+    }
+}
+
 
 pub struct App {
     resources: Resources,
@@ -41,7 +65,7 @@ impl App {
     pub fn run(mut self) -> Result<(), AppError> {
         let event_loop = EventLoop::new()?;
         event_loop.run_app(&mut self)?;
-        
+
         self.execution_error
         .map(|app_error| Err(app_error))
         .unwrap_or(Ok(()))
@@ -56,8 +80,11 @@ impl App {
         self.resources.insert(Keyboard::new());
 
         self.resources.insert(Time::new());
+        self.resources.insert(AppApi::new());
 
         self.run_scheduled_tasks(TaskSchedule::Startup);
+
+        self.process_status(event_loop);
 
         Ok(())
     }
@@ -86,6 +113,18 @@ impl App {
         self.resources.get_mut::<Mouse>().unwrap().update(&self.events_queue);
         self.resources.get_mut::<Keyboard>().unwrap().update(&self.events_queue);
     }
+
+    fn process_status(&mut self, event_loop: &ActiveEventLoop) {
+        let app_api = self.resources.get_mut::<AppApi>().unwrap();
+        if let Some(error) = app_api.error.take() {
+            self.execution_error = Some(error);
+            event_loop.exit();
+        }
+        else if app_api.quit {
+            app_api.quit = false;
+            self.exit(event_loop);
+        }
+    }
 }
 
 impl ApplicationHandler for App {
@@ -100,8 +139,9 @@ impl ApplicationHandler for App {
         }
     }
 
-    fn exiting(&mut self, _: &ActiveEventLoop) {
+    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
         self.run_scheduled_tasks(TaskSchedule::Shutdown);
+        self.process_status(event_loop);
     }
 
     fn window_event(
@@ -120,6 +160,7 @@ impl ApplicationHandler for App {
                 self.events_queue.clear_events();
                 let window = self.resources.get::<WindowApi>().unwrap();
                 window.request_redraw();
+                self.process_status(event_loop);
             }
             event => {
                 let win_api = self.resources.get::<WindowApi>().unwrap();

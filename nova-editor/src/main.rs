@@ -1,4 +1,4 @@
-use nova_core::{app::App, error::AppError, events::EventsQueue, input::{keyboard::{Key, Keyboard}, mouse::Mouse}, resources::Resources, task::TaskSchedule};
+use nova_core::{app::{App, AppApi}, error::AppError, events::EventsQueue, input::{keyboard::{Key, Keyboard}, mouse::Mouse}, resources::Resources, task::TaskSchedule};
 
 fn log_devices_input(_: &EventsQueue, resources: &mut Resources) {
     let mouse = resources.get::<Mouse>().expect("Mouse is missing");
@@ -9,6 +9,10 @@ fn log_devices_input(_: &EventsQueue, resources: &mut Resources) {
 
     if keyboard.is_released("A") {
         println!("Releasing A");
+    }
+
+    if keyboard.is_released(Key::Escape) {
+        resources.get_mut::<AppApi>().unwrap().quit();
     }
 }
 
