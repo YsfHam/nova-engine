@@ -6,7 +6,7 @@ pub enum Event {
     CursorMoved(f64, f64),
     MouseWheel(f64, f64),
     MouseInput{ button: MouseButton, state: ButtonState },
-    Resized(u32, u32),
+    Resized { logical_size: (u32, u32), physical_size: (u32, u32) },
     KeyboardInput { key: Option<Key>, key_str: Option<SmolStr>, state: ButtonState }
 }
 
@@ -36,8 +36,11 @@ impl Event {
             }
 
             WindowEvent::Resized(size) => {
-                let size = size.to_logical(scale_factor);
-                Some(Self::Resized(size.width, size.height))
+                let logical_size = size.to_logical(scale_factor);
+                Some(Self::Resized {
+                    logical_size: (logical_size.width, logical_size.height),
+                    physical_size: (size.width, size.height)
+                })
             }
 
             WindowEvent::KeyboardInput { event, .. } => {

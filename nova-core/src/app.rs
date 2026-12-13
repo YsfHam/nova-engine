@@ -1,8 +1,8 @@
-use std::{collections::HashMap, error::Error};
+use std::collections::HashMap;
 
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{ActiveEventLoop, EventLoop}};
 
-use crate::{error::AppError, events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, Task, TaskSchedule}, time::Time, window::WindowApi};
+use crate::{error::{AppError, UserError}, events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, IntoTask, Task, TaskSchedule}, time::Time, window::WindowApi};
 
 pub struct AppApi {
     quit: bool,
@@ -22,8 +22,8 @@ impl AppApi {
         self.quit = true;
     }
 
-    pub fn raise_error(&mut self, error: impl Error + 'static) {
-        self.error = Some(AppError::UserError(Box::new(error)));
+    pub fn raise_error(&mut self, error: impl Into<UserError>) {
+        self.error = Some(error.into().into());
     }
 }
 
@@ -54,8 +54,8 @@ impl App {
         self
     }
 
-    pub fn add_task(mut self, schedule: TaskSchedule, task: impl Task + 'static) -> Self {
-        let task = Box::new(task);
+    pub fn add_task<M>(mut self, schedule: TaskSchedule, task: impl IntoTask<M>) -> Self {
+        let task = Box::new(task.into_task());
         self.tasks.entry(schedule)
             .or_insert_with(|| vec![])
             .push(task);
@@ -74,7 +74,7 @@ impl App {
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), AppError> {
         self.running = true;
         let window_api = WindowApi::new(event_loop)?;
-        self.resources.insert(window_api);
+        self.resources.insert(window_api.clone());
 
         self.resources.insert(Mouse::new());
         self.resources.insert(Keyboard::new());
@@ -84,8 +84,9 @@ impl App {
 
         self.run_scheduled_tasks(TaskSchedule::Startup);
 
-        self.process_status(event_loop);
-
+        if self.process_status(event_loop) {
+            window_api.show();
+        }
         Ok(())
     }
 
@@ -114,15 +115,20 @@ impl App {
         self.resources.get_mut::<Keyboard>().unwrap().update(&self.events_queue);
     }
 
-    fn process_status(&mut self, event_loop: &ActiveEventLoop) {
+    fn process_status(&mut self, event_loop: &ActiveEventLoop) -> bool {
         let app_api = self.resources.get_mut::<AppApi>().unwrap();
         if let Some(error) = app_api.error.take() {
             self.execution_error = Some(error);
             event_loop.exit();
+            false
         }
         else if app_api.quit {
             app_api.quit = false;
             self.exit(event_loop);
+            false
+        }
+        else {
+            true
         }
     }
 }
