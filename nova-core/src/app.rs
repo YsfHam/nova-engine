@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use winit::{application::ApplicationHandler, event::WindowEvent, event_loop::{ActiveEventLoop, EventLoop}};
 
-use crate::{events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, Task, TaskSchedule}, window::WindowApi};
+use crate::{events::{Event, EventsQueue}, input::{keyboard::Keyboard, mouse::Mouse}, resources::Resources, task::{AppExitHandler, Task, TaskSchedule}, time::Time, window::WindowApi};
 
 pub struct App {
     resources: Resources,
@@ -79,6 +79,8 @@ impl ApplicationHandler for App {
         self.resources.insert(Mouse::new());
         self.resources.insert(Keyboard::new());
 
+        self.resources.insert(Time::new());
+
         self.run_scheduled_tasks(TaskSchedule::Startup);
     }
 
@@ -96,6 +98,7 @@ impl ApplicationHandler for App {
             WindowEvent::CloseRequested => self.exit(event_loop),
             WindowEvent::RedrawRequested => {
                 self.update_input();
+                self.resources.get_mut::<Time>().unwrap().new_epoch();
                 self.run_scheduled_tasks(TaskSchedule::Update);
                 self.run_scheduled_tasks(TaskSchedule::PostUpdate);
                 self.events_queue.clear_events();
