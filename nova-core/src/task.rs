@@ -6,7 +6,7 @@ pub trait Task {
 
 impl<F> Task for F 
 where
-    F: Fn(&EventsQueue, &mut Resources)
+    F: FnMut(&EventsQueue, &mut Resources)
 {
     fn run(&mut self, events: &EventsQueue, resources: &mut Resources) {
         (self)(events, resources);
@@ -19,7 +19,7 @@ pub trait AppExitHandler {
 
 impl<F> AppExitHandler for F 
 where
-    F: Fn(&mut Resources) -> bool
+    F: FnMut(&mut Resources) -> bool
 {
     fn run(&mut self, resources: &mut Resources) -> bool {
         (self)(resources)
